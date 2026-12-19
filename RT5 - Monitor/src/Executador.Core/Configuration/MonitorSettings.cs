@@ -19,10 +19,18 @@ public sealed record MonitorSettings
     public IndicatorPreferences Cpu { get; init; } = new();
     public IndicatorPreferences Gpu { get; init; } = new();
     public int PollingIntervalMilliseconds { get; init; } = 1000;
+    public bool MinimizeToTray { get; init; } = true;
 }
 
 public interface IMonitorSettingsStore
 {
     Task<MonitorSettings> LoadAsync(CancellationToken cancellationToken = default);
     Task SaveAsync(MonitorSettings settings, CancellationToken cancellationToken = default);
+}
+
+public interface IStartupRegistrationService
+{
+    bool IsSupported { get; }
+    bool IsEnabled();
+    void SetEnabled(bool enabled);
 }

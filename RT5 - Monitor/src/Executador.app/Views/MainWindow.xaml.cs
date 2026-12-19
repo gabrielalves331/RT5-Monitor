@@ -13,7 +13,7 @@ public partial class MainWindow : Window
         if (DataContext is not MainWindowViewModel viewModel)
             return;
 
-        var dialog = new SaveFileDialog
+        var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Exportar diagnóstico de sensores",
             FileName = $"rt5-sensor-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
@@ -27,12 +27,12 @@ public partial class MainWindow : Window
         try
         {
             await viewModel.ExportDiagnosticsAsync(dialog.FileName);
-            MessageBox.Show(this, "O diagnóstico foi exportado. Confira o nome e o valor dos sensores CPU e PawnIO.",
+            System.Windows.MessageBox.Show(this, "O diagnóstico foi exportado. Confira o nome e o valor dos sensores CPU e PawnIO.",
                 "RT5 Monitor", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Não foi possível exportar o diagnóstico: {ex.Message}",
+            System.Windows.MessageBox.Show(this, $"Não foi possível exportar o diagnóstico: {ex.Message}",
                 "RT5 Monitor", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Threading;
 using Executador.Core.Configuration;
 using Executador.Core.Monitoring;
+using Executador.Display;
 
 namespace Executador.App.ViewModels;
 
@@ -18,28 +19,59 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         new(MetricKind.Performance, "Desempenho / utilização")
     ];
 
+    private const int DisplayHeartbeatMilliseconds = 250;
+
     private readonly IHardwareMonitor _hardwareMonitor;
     private readonly IMonitorSettingsStore _settingsStore;
+    private readonly IDisplayTransport? _displayTransport;
+    private readonly IStartupRegistrationService? _startupService;
+    private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _displayHeartbeatTimer;
     private readonly SemaphoreSlim _saveGate = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private MonitorSettings _settings = new();
     private IndicatorModeController _cpuController = new();
     private IndicatorModeController _gpuController = new();
     private HardwareSnapshot? _latestSnapshot;
+    private DisplayFrame? _latestDisplayFrame;
+    private DisplayTransportState _displayState;
+    private bool _startWithWindows;
     private bool _refreshInProgress;
+    private bool _displaySendInProgress;
     private bool _initialized;
     private bool _disposed;
 
-    public MainWindowViewModel(IHardwareMonitor hardwareMonitor, IMonitorSettingsStore settingsStore)
+    public MainWindowViewModel(
+        IHardwareMonitor hardwareMonitor,
+        IMonitorSettingsStore settingsStore,
+        IDisplayTransport? displayTransport = null,
+        IStartupRegistrationService? startupService = null)
     {
         _hardwareMonitor = hardwareMonitor;
         _settingsStore = settingsStore;
+        _displayTransport = displayTransport;
+        _startupService = startupService;
+        _dispatcher = Dispatcher.CurrentDispatcher;
+
+        _displayState = _displayTransport?.State ?? new DisplayTransportState(
+            DisplayConnectionStatus.Disconnected,
+            "Transporte do visor RT5 não configurado.");
+
+        if (_displayTransport is not null)
+            _displayTransport.StateChanged += OnDisplayStateChanged;
+
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromMilliseconds(_settings.PollingIntervalMilliseconds)
         };
         _timer.Tick += async (_, _) => await RefreshAsync();
+
+        _displayHeartbeatTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(DisplayHeartbeatMilliseconds)
+        };
+        _displayHeartbeatTimer.Tick += async (_, _) => await SendLatestDisplayFrameAsync();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -53,6 +85,55 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public string CpuUtilization => FormatPercent(_latestSnapshot?.Cpu.UtilizationPercent);
     public string GpuTemperature => FormatTemperature(_latestSnapshot?.Gpu.TemperatureCelsius);
     public string GpuUtilization => FormatPercent(_latestSnapshot?.Gpu.UtilizationPercent);
+
+    public bool IsDisplayConnected => _displayState.Status == DisplayConnectionStatus.Connected;
+    public DisplayConnectionStatus DisplayConnectionStatus => _displayState.Status;
+    public string DisplayStatusDetail => _displayState.Message;
+    public string DisplayStatusBadge => _displayState.Status switch
+    {
+        DisplayConnectionStatus.Connected => "VISOR RT5 · CONECTADO",
+        DisplayConnectionStatus.Error => "VISOR RT5 · ERRO",
+        _ => "VISOR RT5 · NÃO CONECTADO"
+    };
+
+    public bool IsStartupRegistrationSupported => _startupService?.IsSupported ?? false;
+
+    public bool MinimizeToTray
+    {
+        get => _settings.MinimizeToTray;
+        set
+        {
+            if (value == _settings.MinimizeToTray) return;
+            _settings = _settings with { MinimizeToTray = value };
+            OnPropertyChanged();
+            SaveSettingsInBackground();
+        }
+    }
+
+    public bool StartWithWindows
+    {
+        get => _startWithWindows;
+        set
+        {
+            if (value == _startWithWindows || _startupService is null || !_startupService.IsSupported)
+                return;
+
+            try
+            {
+                _startupService.SetEnabled(value);
+                _startWithWindows = value;
+                OnPropertyChanged();
+                MonitorStatus = value
+                    ? "Inicialização automática ativada no Agendador de Tarefas (inicia minimizado na bandeja)."
+                    : "Inicialização automática removida do Agendador de Tarefas.";
+            }
+            catch (Exception ex)
+            {
+                MonitorStatus = $"Não foi possível alterar a inicialização com o Windows: {ex.Message}";
+                OnPropertyChanged();
+            }
+        }
+    }
 
     private string _cpuIndicator = "Temperatura indisponível";
     public string CpuIndicator { get => _cpuIndicator; private set => SetField(ref _cpuIndicator, value); }
@@ -138,6 +219,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             MonitorStatus = $"Preferências inválidas; usando padrões seguros. {ex.Message}";
         }
 
+        _startWithWindows = _startupService?.IsEnabled() ?? false;
         _cpuController = new IndicatorModeController(_settings.Cpu.ToSwitchOptions(), _settings.Cpu.FixedMetric);
         _gpuController = new IndicatorModeController(_settings.Gpu.ToSwitchOptions(), _settings.Gpu.FixedMetric);
         _timer.Interval = TimeSpan.FromMilliseconds(_settings.PollingIntervalMilliseconds);
@@ -145,12 +227,19 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         NotifySettingsChanged();
         await RefreshAsync();
         _timer.Start();
+        if (_displayTransport is not null)
+            _displayHeartbeatTimer.Start();
     }
 
     public async Task ExportDiagnosticsAsync(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var report = await _hardwareMonitor.CaptureDiagnosticsAsync(_shutdown.Token);
+        if (_displayTransport is not null)
+        {
+            report = $"{report}{Environment.NewLine}{Environment.NewLine}{_displayTransport.CaptureDiagnostics()}";
+        }
+
         await File.WriteAllTextAsync(path, report, _shutdown.Token);
     }
 
@@ -161,14 +250,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             _latestSnapshot = await _hardwareMonitor.ReadSnapshotAsync(_shutdown.Token);
-            OnPropertyChanged(nameof(CpuName));
-            OnPropertyChanged(nameof(CpuVendor));
-            OnPropertyChanged(nameof(GpuName));
-            OnPropertyChanged(nameof(GpuVendor));
-            OnPropertyChanged(nameof(CpuTemperature));
-            OnPropertyChanged(nameof(CpuUtilization));
-            OnPropertyChanged(nameof(GpuTemperature));
-            OnPropertyChanged(nameof(GpuUtilization));
+            NotifyTelemetryChanged();
             LastUpdated = _latestSnapshot.CapturedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture);
             MonitorStatus = _latestSnapshot.StatusMessage ?? BuildAvailabilityStatus(_latestSnapshot);
             RefreshIndicators();
@@ -208,7 +290,68 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         GpuIndicator = FormatIndicator(gpuMode, _latestSnapshot?.Gpu);
         OnPropertyChanged(nameof(CpuRuleDescription));
         OnPropertyChanged(nameof(GpuRuleDescription));
+
+        _latestDisplayFrame = new DisplayFrame(
+            now,
+            new DisplayIndicator(cpuMode, SelectMetricValue(cpuMode, _latestSnapshot?.Cpu)),
+            new DisplayIndicator(gpuMode, SelectMetricValue(gpuMode, _latestSnapshot?.Gpu)));
+
+        _ = SendLatestDisplayFrameAsync();
     }
+
+    private async Task SendLatestDisplayFrameAsync()
+    {
+        if (_displayTransport is null || _latestDisplayFrame is null || _displaySendInProgress || _disposed)
+            return;
+
+        _displaySendInProgress = true;
+        try
+        {
+            await _displayTransport.SendAsync(_latestDisplayFrame, _shutdown.Token);
+        }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+        {
+            // Fechamento normal do aplicativo.
+        }
+        catch (Exception ex)
+        {
+            ApplyDisplayState(new DisplayTransportState(
+                DisplayConnectionStatus.Error,
+                $"Falha ao enviar para o visor RT5: {ex.Message}"));
+        }
+        finally
+        {
+            _displaySendInProgress = false;
+        }
+    }
+
+    private void OnDisplayStateChanged(object? sender, DisplayTransportState nextState)
+    {
+        if (_disposed)
+            return;
+
+        if (_dispatcher.CheckAccess())
+            ApplyDisplayState(nextState);
+        else
+            _dispatcher.BeginInvoke(() => ApplyDisplayState(nextState));
+    }
+
+    private void ApplyDisplayState(DisplayTransportState nextState)
+    {
+        if (_displayState == nextState)
+            return;
+
+        _displayState = nextState;
+        OnPropertyChanged(nameof(IsDisplayConnected));
+        OnPropertyChanged(nameof(DisplayConnectionStatus));
+        OnPropertyChanged(nameof(DisplayStatusBadge));
+        OnPropertyChanged(nameof(DisplayStatusDetail));
+    }
+
+    private static double? SelectMetricValue(MetricKind metric, ComponentTelemetry? telemetry) =>
+        metric == MetricKind.Temperature
+            ? telemetry?.TemperatureCelsius
+            : telemetry?.UtilizationPercent;
 
     private void SaveSettingsInBackground() => _ = SaveSettingsAsync();
 
@@ -243,6 +386,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(GpuFixedMetricOption));
         OnPropertyChanged(nameof(CpuRuleDescription));
         OnPropertyChanged(nameof(GpuRuleDescription));
+        OnPropertyChanged(nameof(MinimizeToTray));
+        OnPropertyChanged(nameof(StartWithWindows));
     }
 
     private void NotifyTelemetryChanged()
@@ -309,6 +454,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         if (_disposed) return;
         _disposed = true;
         _timer.Stop();
+        _displayHeartbeatTimer.Stop();
+        if (_displayTransport is not null)
+            _displayTransport.StateChanged -= OnDisplayStateChanged;
         _shutdown.Cancel();
     }
 }

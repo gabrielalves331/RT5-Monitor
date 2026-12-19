@@ -1,0 +1,97 @@
+====================================================================
+  RT5 MONITOR — Alternativa open-source para o visor 1st Player RT5
+====================================================================
+
+COMPATIBILIDADE E REQUISITOS
+----------------------------
+- Sistema operacional: Windows 10 ou Windows 11 (64-bit / x64).
+  Este aplicativo é exclusivo para Windows (usa WPF, sensores via
+  LibreHardwareMonitor e comunicação USB HID nativa do Windows).
+- Runtime necessário: .NET 10 Desktop Runtime (x64), caso você use
+  o executável publicado na pasta publish\win-x64.
+  Download oficial: https://dotnet.microsoft.com/download/dotnet/10.0
+- Hardware: Gabinete 1st Player linha RT (testado no RT5, USB HID
+  VID 0x5131 / PID 0x2007). Reconhece GPUs AMD Radeon RX (ex.: RX 6600),
+  NVIDIA e Intel, além de CPUs AMD e Intel.
+- Permissões: O aplicativo solicita execução como Administrador (UAC)
+  para conseguir ler os sensores de temperatura do processador e da GPU.
+
+
+ANTES DE ABRIR (IMPORTANTE!)
+----------------------------
+1. Feche completamente o aplicativo original da 1st Player
+   ("1ST PC Monitoring.exe"), inclusive na bandeja perto do relógio
+   ou pelo Gerenciador de Tarefas. Se ele estiver aberto, vai ocupar
+   a porta USB do visor.
+2. Mantenha TODOS os arquivos da pasta publish\win-x64 juntos!
+   Não mova apenas o Executador.App.exe sozinho, pois ele depende
+   das DLLs que ficam ao lado dele.
+3. Coloque a pasta completa em um local fixo do PC (por exemplo:
+   C:\Programas\RT5-Monitor\) antes de ativar a inicialização
+   automática com o Windows.
+
+
+COMO USAR A BANDEJA DO SISTEMA (PERTO DO RELÓGIO)
+-------------------------------------------------
+- A opção "Minimizar para a bandeja perto do relógio" já vem ativada
+  por padrão no rodapé do painel.
+- Ao clicar no botão Minimizar (_): a janela some da barra de tarefas
+  e o app continua rodando silenciosamente na bandeja (setinha ^ perto
+  do relógio), atualizando o visor do gabinete em tempo real.
+- Para reabrir a janela: dê dois cliques no ícone "RT5" na bandeja,
+  clique com o botão direito -> "Abrir RT5 Monitor", ou abra o
+  executável novamente.
+- Ao clicar no X (fechar a janela) ou em "Sair (desligar visor)" no
+  menu da bandeja: o programa encerra de verdade e envia o comando
+  para desligar o visor do gabinete.
+- Parâmetro de linha de comando: você pode iniciar o app já escondido
+  na bandeja passando o argumento:
+      Executador.App.exe --minimized
+
+
+COMO FAZER INICIAR AUTOMATICAMENTE COM O WINDOWS
+------------------------------------------------
+POR QUE O "shell:startup" NÃO FUNCIONA?
+O Windows bloqueia silenciosamente qualquer aplicativo que exige
+administrador (requireAdministrator) dentro da pasta shell:startup.
+Por isso, o jeito certo e oficial no Windows é usar o Agendador de
+Tarefas (Task Scheduler), que inicia o app elevado no login sem
+precisar aceitar o UAC toda vez que você liga o PC.
+
+OPÇÃO 1 — Automática (1 clique dentro do próprio app):
+  1. Deixe a pasta do app no local definitivo onde ela vai ficar.
+  2. Abra o Executador.App.exe como administrador.
+  3. Marque a caixinha "Iniciar minimizado com o Windows" no rodapé.
+  Pronto! O próprio app cria a tarefa "RT5-Monitor" no Agendador de
+  Tarefas com o argumento --minimized.
+  (Se você mudar a pasta do app de lugar no futuro, basta desmarcar
+  e marcar a caixinha novamente para atualizar o caminho.)
+
+OPÇÃO 2 — Manual pelo PowerShell (como Administrador):
+  1. Abra o PowerShell como Administrador.
+  2. Ajuste o caminho da primeira linha para onde está o seu
+     Executador.App.exe e execute:
+
+     $exe = "C:\Programas\RT5-Monitor\Executador.App.exe"
+     $dir = Split-Path $exe
+     $action = New-ScheduledTaskAction -Execute $exe -Argument "--minimized" -WorkingDirectory $dir
+     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+     $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
+     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0)
+     Register-ScheduledTask -TaskName "RT5-Monitor" -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force
+
+  Para testar sem reiniciar o PC:
+     Start-ScheduledTask -TaskName "RT5-Monitor"
+
+  Para remover a inicialização automática depois:
+     Unregister-ScheduledTask -TaskName "RT5-Monitor" -Confirm:$false
+
+
+SOLUÇÃO DE PROBLEMAS
+--------------------
+- Selo mostra "VISOR RT5 · NÃO CONECTADO":
+  Verifique se o aplicativo original da 1st Player está fechado e se
+  o cabo USB interno do visor está conectado na placa-mãe.
+- Alguma temperatura aparece como "Indisponível":
+  Clique no botão "Exportar diagnóstico" dentro do app para gerar um
+  relatório completo dos sensores detectados e da interface USB HID.

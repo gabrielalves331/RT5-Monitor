@@ -16,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Executador.Core/Executador.Core.csproj" />
+    <ProjectReference Include="../../src/Executador.Display/Executador.Display.csproj" />
   </ItemGroup>
 </Project>

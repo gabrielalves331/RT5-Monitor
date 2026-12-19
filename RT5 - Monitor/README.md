@@ -1,60 +1,64 @@
 # RT5 Monitor
 
-Aplicativo Windows em C#/.NET 10 e WPF para monitoramento modular de CPU e GPU, preparado para integração futura com o visor First Player RT5.
+Aplicativo Windows (C# / .NET 10 / WPF) para monitorar **CPU e GPU** e enviar temperatura e utilização em tempo real para o visor externo dos gabinetes **1st Player linha RT** (testado no **RT5**).
 
-> **Etapa atual:** painel local e coleta de hardware. A comunicação com o visor não está implementada; o protocolo deverá ser investigado e documentado antes dessa etapa.
+Criado para substituir o aplicativo oficial da 1st Player (`1ST PC Monitoring.exe`), que não reconhece placas de vídeo **AMD Radeon RX** (como a RX 6600), oferecendo também controle independente por componente, minimização para a bandeja e inicialização automática limpa no Windows.
+
+> **Importante:** este projeto é exclusivo para **Windows 10/11 x64** (WPF, coleta real de sensores e comunicação USB HID nativa do Windows). Veja também o guia rápido em [INSTRUCOES.txt](INSTRUCOES.txt).
+
+## Funcionalidades
+
+- **Suporte amplo de hardware:** lê temperatura e utilização de CPUs (AMD/Intel) e GPUs (AMD Radeon RX, NVIDIA e Intel) via `LibreHardwareMonitorLib`. Leituras ausentes são exibidas como **Indisponível** no painel e `--` no visor (nunca substituídas por zero ou estimativas).
+- **Comunicação USB HID nativa com o visor RT5:** conecta diretamente ao dispositivo `VID 0x5131` / `PID 0x2007` via API HID do Windows (`hid.dll`, `setupapi.dll`, `kernel32.dll`), sem depender da `CyUSB.dll`.
+- **Modos independentes para CPU e GPU:** escolha fixa (**Temperatura** ou **Desempenho / utilização**) ou **alternância automática inteligente** separada para CPU e GPU (o controlador TM1721 do visor RT5 possui bits independentes para cada lado).
+- **Bandeja do sistema (System Tray):** ao minimizar (`_`), o app vai para perto do relógio mantendo o visor atualizado; duplo clique reabre o painel; fechar no `X` ou em **Sair (desligar visor)** encerra o app e envia o pacote de desligamento (`0x0F`) ao gabinete.
+- **Inicialização automática com o Windows:** opção integrada no rodapé que registra o app no **Agendador de Tarefas** (`Task Scheduler`) com privilégios elevados e argumento `--minimized` (sem pedir UAC a cada boot e sem desativar a segurança do Windows).
+- **Diagnóstico em 1 clique:** o botão **Exportar diagnóstico** gera um relatório completo dos sensores de hardware e das interfaces USB HID detectadas.
 
 ## Requisitos
 
-- Windows 10/11 x64 (WPF e coleta real de sensores são Windows-only).
-- .NET 10 SDK.
-- Visual Studio Code e extensão **C# Dev Kit** (ou a extensão C# da Microsoft).
-- Drivers de chipset/GPU instalados. Algumas leituras podem depender de permissões elevadas ou do suporte do driver.
+- Windows 10 ou Windows 11 (64-bit / x64).
+- Para usar o executável publicado (`publish/win-x64`): **.NET 10 Desktop Runtime (x64)**.
+- Para compilar a partir do código-fonte: **.NET 10 SDK**.
+- Permissão de Administrador (solicitada via UAC ao abrir manualmente) para leitura de sensores de CPU/GPU.
 
-## Abrir e executar no VS Code
+## Como usar
 
-1. Abra no VS Code a pasta `RT5 - Monitor` (esta pasta, que contém `RT5-Monitor.slnx`).
-2. No terminal integrado do PowerShell, valide o SDK e compile/teste:
+1. **Feche completamente o `1ST PC Monitoring.exe`** original (inclusive na bandeja do relógio) para liberar o dispositivo USB HID do gabinete.
+2. Mantenha todos os arquivos da pasta publicada juntos em uma pasta fixa (por exemplo, `C:\Programas\RT5-Monitor\`).
+3. Execute `Executador.App.exe` e confirme a solicitação de administrador (UAC).
+4. Confira o selo verde **`VISOR RT5 · CONECTADO`** no canto superior direito.
+5. *(Opcional)* No rodapé do painel, mantenha **Minimizar para a bandeja perto do relógio** marcada e marque **Iniciar minimizado com o Windows** para o app subir automaticamente escondido ao ligar o PC.
 
-   ```powershell
-   dotnet --version
-   dotnet test .\RT5-Monitor.slnx
-   ```
+### Por que não usar `shell:startup`?
 
-3. Execute o dashboard:
+O Windows ignora silenciosamente qualquer programa ou atalho cujo manifesto exige administrador (`requireAdministrator`) dentro da pasta `shell:startup`. Por isso, o aplicativo (e o procedimento manual em [INSTRUCOES.txt](INSTRUCOES.txt)) utiliza o **Agendador de Tarefas do Windows** com `RunLevel = Highest` e argumento `--minimized`.
 
-   ```powershell
-   dotnet run --project .\src\Executador.app\Executador.App.csproj
-   ```
+## Compilar e publicar a partir do código-fonte
 
-O aplicativo requer token administrativo (`requireAdministrator`, `uiAccess=false`). Ao iniciá-lo de uma sessão sem elevação, o Windows apresenta o UAC; em um contexto já elevado, o Windows pode iniciar sem exibir outro diálogo. Confirme a solicitação para abrir o dashboard; se selecionar **Não** ou fechar o UAC, o processo não inicia e nenhum dashboard é aberto. O aplicativo não tenta contornar o UAC nem instala drivers. Uma segunda execução autorizada encerra-se ao detectar a instância já aberta, sem criar outra janela. Como o Windows processa o manifesto antes do código do aplicativo, uma nova invocação pode mostrar o UAC antes dessa verificação.
+```powershell
+dotnet --version
+dotnet test .\RT5-Monitor.slnx
+dotnet run --project .\src\Executador.app\Executador.App.csproj
+```
 
-Também é possível abrir `RT5-Monitor.slnx` no VS Code e usar o painel C# Dev Kit. O build WPF e a coleta de hardware precisam ser executados no Windows; o sandbox Linux desta implementação valida os projetos e testes, mas não consulta sensores Windows.
-
-### Publicar para Windows
-
-O manifesto é associado ao projeto WPF, portanto o requisito UAC permanece no executável `apphost` produzido pelo publish, não depende de iniciar pelo Visual Studio Code:
+Para gerar a pasta pronta para distribuição (`win-x64`):
 
 ```powershell
 dotnet publish .\src\Executador.app\Executador.App.csproj -c Release -r win-x64 --self-contained false
 ```
 
-Execute `src\Executador.app\bin\Release\net10.0-windows\win-x64\publish\Executador.App.exe` e confirme o UAC. Essa publicação framework-dependent requer o .NET 10 Desktop Runtime instalado. Para validar o comportamento em Windows 10/11, autorize e confira o dashboard/sensores; cancele a solicitação e confirme que não abre janela. Um segundo launch autorizado não deve criar outro dashboard.
-
-## O que o painel mostra
-
-O dashboard apresenta identificação de CPU/GPU quando publicada pelo provedor, temperatura e utilização se os sensores estiverem disponíveis, seleção fixa Temperatura/Desempenho para cada componente e alternância automática opcional, independente para CPU e GPU. Leituras ausentes são mostradas como **Indisponível**, nunca substituídas por estimativas.
-
-O botão **Exportar diagnóstico** salva, sob solicitação, o inventário de hardware/sensores e o estado do LibreHardwareMonitor e PawnIO para investigar leituras ausentes.
-
 ## Alternância inteligente
 
-Com a alternância automática (desativada por padrão) ativada, abaixo de 30% solicita temperatura e acima de 70% solicita desempenho. Em 30%, em 70% e entre esses limites mantém a modalidade atual. A condição deve permanecer por 5 segundos antes da troca.
+Com a alternância automática ativada em um componente, utilização estritamente abaixo de **30%** seleciona temperatura e estritamente acima de **70%** seleciona utilização/desempenho, após permanecer estável por **5 segundos**. Preferências são salvas em `%LOCALAPPDATA%\RT5-Monitor\settings.json`.
 
-As preferências são salvas em `%LOCALAPPDATA%\RT5-Monitor\settings.json`. O intervalo inicial de leitura é 1 segundo. Limites, intervalo e estabilidade estão preparados na configuração para personalização futura.
+## Estrutura do projeto
 
-## Estrutura
+- `src/Executador.Core`: domínio, preferências e regra de alternância (`IndicatorModeController`).
+- `src/Executador.Display`: codificador do protocolo TM1721 (`Rt5PacketEncoder`) e transporte USB HID nativo (`Rt5HidDisplayTransport`).
+- `src/Executador.Hardware`: coleta de sensores via LibreHardwareMonitor e adaptadores por fabricante.
+- `src/Executador.Infrastructure`: persistência JSON local e integração com o Agendador de Tarefas do Windows.
+- `src/Executador.app`: interface WPF, ícone da bandeja (`TrayIconController`) e controle de instância única.
+- `tests/Executador.Core.Tests`: testes unitários de alternância, política AMD e vetores byte a byte do protocolo RT5.
 
-`src/Executador.Core` contém domínio e regra de alternância; `src/Executador.Hardware`, o provedor de sensores e adaptadores; `src/Executador.Infrastructure`, preferências locais; `src/Executador.Display`, o contrato futuro sem protocolo; e `src/Executador.app`, a interface WPF. Os testes do domínio ficam em `tests/Executador.Core.Tests`.
-
-Veja [arquitetura](docs/architecture/README.md), [compatibilidade](docs/compatibility/README.md) e [investigação do visor](docs/eng_reversa/README.md).
+Veja também [documentação do protocolo (engenharia reversa)](docs/eng_reversa/README.md), [arquitetura](docs/architecture/README.md) e [compatibilidade](docs/compatibility/README.md).

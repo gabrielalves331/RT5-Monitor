@@ -10,6 +10,7 @@
       "Executador.App/1.0.0": {
         "dependencies": {
           "Executador.Core": "1.0.0",
+          "Executador.Display": "1.0.0",
           "Executador.Hardware": "1.0.0",
           "Executador.Infrastructure": "1.0.0"
         },
@@ -112,6 +113,17 @@
           }
         }
       },
+      "Executador.Display/1.0.0": {
+        "dependencies": {
+          "Executador.Core": "1.0.0"
+        },
+        "runtime": {
+          "Executador.Display.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
       "Executador.Hardware/1.0.0": {
         "dependencies": {
           "Executador.Core": "1.0.0",
@@ -200,6 +212,11 @@
       "hashPath": "system.management.10.0.2.nupkg.sha512"
     },
     "Executador.Core/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Executador.Display/1.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

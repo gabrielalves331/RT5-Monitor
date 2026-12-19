@@ -1,9 +1,10 @@
-# .NET / Visual Studio
-**/bin/
-**/obj/
-.vs/
+## .NET / Visual Studio / VS Code
+bin/
+obj/
+publish/
 *.user
 *.suo
-
-# Local generated packages
-*.nupkg
+*.cache
+.vs/
+TestResults/
+*.log
