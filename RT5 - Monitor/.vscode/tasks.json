@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": ".NET: Testar solução",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "RT5-Monitor.slnx"],
+      "problemMatcher": "$msCompile",
+      "group": "test"
+    },
+    {
+      "label": ".NET: Executar dashboard WPF",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "src/Executador.app/Executador.App.csproj"],
+      "problemMatcher": "$msCompile",
+      "group": "build"
+    }
+  ]
+}

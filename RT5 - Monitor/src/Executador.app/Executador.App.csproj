@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Executador.Core/Executador.Core.csproj" />
+    <ProjectReference Include="../Executador.Hardware/Executador.Hardware.csproj" />
+    <ProjectReference Include="../Executador.Infrastructure/Executador.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Executador.Core/Executador.Core.csproj" />
+    <Project Path="src/Executador.Display/Executador.Display.csproj" />
+    <Project Path="src/Executador.Hardware/Executador.Hardware.csproj" />
+    <Project Path="src/Executador.Infrastructure/Executador.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Executador.app/">
+    <Project Path="src/Executador.app/Executador.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Executador.Core.Tests/Executador.Core.Tests.csproj" />
+  </Folder>
+</Solution>
